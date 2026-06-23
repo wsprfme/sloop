@@ -5,9 +5,9 @@ import { cn } from "@/lib/utils";
 
 interface MobileKeyBarProps {
   ctrlActive: boolean;
-  nativeKeyboard: boolean;
+  keyboardOpen: boolean;
   onToggleCtrl: () => void;
-  onToggleNativeKeyboard: () => void;
+  onToggleKeyboard: () => void;
   onKey: (data: string) => void;
   onFontDelta: (delta: number) => void;
 }
@@ -29,9 +29,9 @@ const KEYS = {
 
 export function MobileKeyBar({
   ctrlActive,
-  nativeKeyboard,
+  keyboardOpen,
   onToggleCtrl,
-  onToggleNativeKeyboard,
+  onToggleKeyboard,
   onKey,
   onFontDelta,
 }: MobileKeyBarProps) {
@@ -51,10 +51,10 @@ export function MobileKeyBar({
     >
       <button
         type="button"
-        onPointerDown={tap(onToggleNativeKeyboard)}
-        className={cn(btn, nativeKeyboard && "border-emerald-500 bg-emerald-600/20 text-emerald-300")}
-        title="Keyboard HP"
-        aria-label="Toggle keyboard HP"
+        onClick={onToggleKeyboard}
+        className={cn(btn, keyboardOpen && "border-emerald-500 bg-emerald-600/20 text-emerald-300")}
+        title="Keyboard"
+        aria-label="Toggle keyboard"
       >
         <Keyboard className="h-4 w-4" />
       </button>

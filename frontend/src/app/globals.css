@@ -31,16 +31,32 @@
   border-color: var(--color-line);
 }
 
-html,
-body {
+html {
   height: 100%;
+  overscroll-behavior: none;
 }
 
+/* Lock the viewport: the app is a fixed-height shell with its own internal
+   scroll areas. This stops mobile pull-to-refresh and the whole page sliding
+   up/down when you swipe over the terminal. */
 body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--background);
   color: var(--foreground);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Keep scrolling inside the terminal's own scrollback, never chaining to the
+   page (and never triggering pull-to-refresh). */
+.xterm,
+.xterm .xterm-viewport,
+.xterm .xterm-screen {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 /* Refined, low-profile scrollbars */

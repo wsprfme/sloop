@@ -8,6 +8,7 @@ import { Plus, X } from "lucide-react";
 import "@xterm/xterm/css/xterm.css";
 import { api, wsTerminalUrl, wsTerminalsUrl } from "@/lib/api";
 import { MobileKeyBar } from "./MobileKeyBar";
+import { VirtualKeyboard } from "./VirtualKeyboard";
 import {
   TerminalSession,
   loadSessions,
@@ -46,7 +47,7 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
   const setActiveId = (id: string | null) =>
     setTabState((prev) => ({ ...prev, activeId: id }));
   const containerRef = useRef<HTMLDivElement>(null);
-  const terminalsRef = useRef<Map<string, { term: Terminal; fit: FitAddon; ws: WebSocket | null }>>(new Map());
+  const terminalsRef = useRef<Map<string, { term: Terminal; fit: FitAddon; ws: WebSocket | null; reconnectTimer: ReturnType<typeof setTimeout> | null }>>(new Map());
   // Session ids we have observed in the server-side registry. Used to detect
   // sessions closed on another device so we can drop them here too.
   const serverKnownRef = useRef<Set<string>>(new Set());
@@ -55,8 +56,22 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
   const [isMobile, setIsMobile] = useState(false);
   const [ctrlActive, setCtrlActive] = useState(false);
   const ctrlActiveRef = useRef(false);
-  const [nativeKeyboard, setNativeKeyboard] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const fontSizeRef = useRef(isCoarsePointer() ? 12 : 14);
+
+  // On touch devices the native OS keyboard is never used — we ship our own
+  // on-screen keyboard. Keep xterm's textarea readonly + inputmode=none so
+  // tapping the terminal can't summon the native keyboard.
+  const suppressNativeKeyboard = useCallback((term: Terminal) => {
+    const ta = term.textarea;
+    if (!ta) return;
+    ta.readOnly = true;
+    ta.inputMode = "none";
+    ta.autocapitalize = "off";
+    ta.spellcheck = false;
+    ta.setAttribute("autocorrect", "off");
+    ta.setAttribute("autocomplete", "off");
+  }, []);
 
   const setCtrl = useCallback((v: boolean) => {
     ctrlActiveRef.current = v;
@@ -73,6 +88,7 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
 
   const disposeTerminal = useCallback((id: string) => {
     const entry = terminalsRef.current.get(id);
+    if (entry?.reconnectTimer) clearTimeout(entry.reconnectTimer);
     entry?.ws?.close();
     entry?.term.dispose();
     terminalsRef.current.delete(id);
@@ -171,10 +187,16 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
 
   const connectTerminal = useCallback((session: TerminalSession) => {
     if (!containerRef.current) return;
-    const existing = terminalsRef.current.get(session.id);
-    if (existing?.ws?.readyState === WebSocket.OPEN) return;
-
     let entry = terminalsRef.current.get(session.id);
+
+    // Already connecting or connected — never open a second socket. Two sockets
+    // would each write incoming output to the same terminal, doubling every
+    // byte ("a" -> "aa", "htop" -> "hhttoopp").
+    if (entry?.reconnectTimer) return;
+    if (entry?.ws && (entry.ws.readyState === WebSocket.CONNECTING || entry.ws.readyState === WebSocket.OPEN)) {
+      return;
+    }
+
     if (!entry) {
       const term = new Terminal({
         cursorBlink: true,
@@ -186,11 +208,28 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
       const fit = new FitAddon();
       term.loadAddon(fit);
       term.loadAddon(new WebLinksAddon());
-      entry = { term, fit, ws: null };
+      entry = { term, fit, ws: null, reconnectTimer: null };
       terminalsRef.current.set(session.id, entry);
+
+      // Register the input handler exactly once per terminal; it always targets
+      // the current socket. Registering it per-connect would accumulate
+      // handlers on reconnect and double-send input.
+      const e = entry;
+      term.onData((data) => {
+        const ws = e.ws;
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        let out = data;
+        if (ctrlActiveRef.current && data.length === 1) {
+          const up = data.toUpperCase().charCodeAt(0);
+          if (up >= 64 && up <= 95) out = String.fromCharCode(up & 0x1f);
+          setCtrl(false);
+        }
+        ws.send(JSON.stringify({ type: "input", data: out }));
+      });
     }
 
-    const { term, fit } = entry;
+    const activeEntry = entry;
+    const { term, fit } = activeEntry;
     const el = document.getElementById(`term-${session.id}`);
     if (el && el.childNodes.length === 0) {
       term.open(el);
@@ -198,17 +237,15 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
       // On touch devices, suppress the native OS keyboard so tapping the
       // terminal doesn't cover the screen. Input comes from our key bar; the
       // user can summon the native keyboard explicitly via its toggle.
-      if (isCoarsePointer() && term.textarea) {
-        term.textarea.inputMode = "none";
-        term.textarea.autocapitalize = "off";
-        term.textarea.setAttribute("autocorrect", "off");
+      if (isCoarsePointer()) {
+        suppressNativeKeyboard(term);
       }
     }
 
     let retries = 0;
     const connect = () => {
       const ws = new WebSocket(wsTerminalUrl(session.serverId, session.id, session.label));
-      entry!.ws = ws;
+      activeEntry.ws = ws;
 
       ws.onopen = () => {
         retries = 0;
@@ -229,30 +266,18 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
         if (retries < 3) {
           retries++;
           term.write(`\r\n\x1b[33mReconnecting (${retries}/3)...\x1b[0m\r\n`);
-          setTimeout(connect, 2000);
+          activeEntry.reconnectTimer = setTimeout(() => {
+            activeEntry.reconnectTimer = null;
+            connect();
+          }, 2000);
         } else {
           term.write("\r\n\x1b[31mConnection lost.\x1b[0m\r\n");
         }
       };
-
-      term.onData((data) => {
-        if (ws.readyState !== WebSocket.OPEN) return;
-        let out = data;
-        // Apply a sticky Ctrl modifier (from the mobile key bar) to the next
-        // typed character.
-        if (ctrlActiveRef.current && data.length === 1) {
-          const up = data.toUpperCase().charCodeAt(0);
-          if (up >= 64 && up <= 95) {
-            out = String.fromCharCode(up & 0x1f);
-          }
-          setCtrl(false);
-        }
-        ws.send(JSON.stringify({ type: "input", data: out }));
-      });
     };
 
     connect();
-  }, [setCtrl]);
+  }, [setCtrl, suppressNativeKeyboard]);
 
   useEffect(() => {
     if (!activeId) return;
@@ -284,37 +309,35 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
     return () => cancelAnimationFrame(raf);
   }, [fitActive]);
 
-  // Send raw bytes (from the mobile key bar) to the active terminal's PTY.
+  // Keep native keyboard suppressed on whichever terminal becomes active.
+  useEffect(() => {
+    if (!activeId || !isMobile) return;
+    const entry = terminalsRef.current.get(activeId);
+    if (entry) suppressNativeKeyboard(entry.term);
+  }, [activeId, isMobile, sessions, suppressNativeKeyboard]);
+
+  // Send raw bytes (from the on-screen keyboard / key bar) to the active
+  // terminal's PTY, applying a sticky Ctrl modifier to single characters.
   const sendToActive = useCallback(
     (data: string) => {
       if (!activeId) return;
       const entry = terminalsRef.current.get(activeId);
-      if (entry?.ws?.readyState === WebSocket.OPEN) {
-        entry.ws.send(JSON.stringify({ type: "input", data }));
+      if (!entry?.ws || entry.ws.readyState !== WebSocket.OPEN) return;
+      let out = data;
+      if (ctrlActiveRef.current && data.length === 1) {
+        const up = data.toUpperCase().charCodeAt(0);
+        if (up >= 64 && up <= 95) out = String.fromCharCode(up & 0x1f);
+        setCtrl(false);
       }
+      entry.ws.send(JSON.stringify({ type: "input", data: out }));
     },
-    [activeId]
+    [activeId, setCtrl]
   );
 
-  // Toggle the native OS keyboard for typing text. When off, tapping the
-  // terminal won't pop the keyboard (so full-screen apps stay visible).
-  const toggleNativeKeyboard = useCallback(() => {
-    if (!activeId) return;
-    const entry = terminalsRef.current.get(activeId);
-    const ta = entry?.term.textarea;
-    if (!ta) return;
-    setNativeKeyboard((prev) => {
-      const next = !prev;
-      ta.inputMode = next ? "text" : "none";
-      if (next) {
-        entry!.term.focus();
-        ta.focus();
-      } else {
-        ta.blur();
-      }
-      return next;
-    });
-  }, [activeId]);
+  // Toggle our built-in on-screen keyboard (not the OS one).
+  const toggleKeyboard = useCallback(() => {
+    setKeyboardOpen((v) => !v);
+  }, []);
 
   const changeFont = useCallback(
     (delta: number) => {
@@ -415,12 +438,15 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
       {isMobile && (
         <MobileKeyBar
           ctrlActive={ctrlActive}
-          nativeKeyboard={nativeKeyboard}
+          keyboardOpen={keyboardOpen}
           onToggleCtrl={() => setCtrl(!ctrlActiveRef.current)}
-          onToggleNativeKeyboard={toggleNativeKeyboard}
+          onToggleKeyboard={toggleKeyboard}
           onKey={sendToActive}
           onFontDelta={changeFont}
         />
+      )}
+      {isMobile && keyboardOpen && (
+        <VirtualKeyboard onKey={sendToActive} onClose={() => setKeyboardOpen(false)} />
       )}
     </div>
   );
