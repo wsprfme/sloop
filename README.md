@@ -20,7 +20,7 @@ Most web panels give you a terminal that **breaks the moment you leave the tab**
 
 - 🔁 **Persistent, reattachable terminals.** Sessions live on the server. Close the tab, switch networks, or open it on another device — when you come back, Sloop rebuilds a **clean screen** (not raw replay), so `htop`, `vim`, `codex`/`grok` TUIs, etc. render perfectly. Shell scrollback is preserved.
 - 📡 **Real-time multi-device sync.** Open a terminal tab on your laptop and it appears on your phone **instantly**, pushed over WebSocket. Close it anywhere, it disappears everywhere.
-- 📱 **Mobile-first terminal.** A custom on-screen key bar (Ctrl, Esc, Tab, arrows, `^C`/`^D`/`^Z`/`^L`, pipe/tilde/slash), font-size controls, and — crucially — tapping the terminal **does not** pop the native keyboard and bury your screen. iOS + Android.
+- 📱 **Mobile-first terminal.** A **built-in on-screen keyboard** (full QWERTY + symbol layers) plus a key bar with Ctrl, Esc, Tab, arrows, `^C`/`^D`/`^Z`/`^L`, and font-size controls. Tapping the terminal **never** pops the native OS keyboard, and swiping won't scroll or reload the page. iOS + Android.
 - 🔐 **Sane security defaults.** JWT in an HttpOnly cookie, bcrypt password hashing, login rate limiting, **AES-256-GCM** encrypted SSH credentials at rest, and SSH host-key fingerprint pinning.
 
 ---
@@ -30,7 +30,7 @@ Most web panels give you a terminal that **breaks the moment you leave the tab**
 | Area | What you get |
 |------|--------------|
 | **Dashboard** | All your VPS at a glance with live online/offline status. |
-| **Terminal** | Full xterm.js terminal over SSH, multi-tab, server-side VT emulation, clean reattach, real-time cross-device tab sync, mobile key bar. |
+| **Terminal** | Full xterm.js terminal over SSH, multi-tab, server-side VT emulation, clean reattach, real-time cross-device tab sync, built-in mobile keyboard. |
 | **Files** | SFTP browser: navigate, upload (drag & drop, multi-file with progress), download, mkdir, rename, and **recursive** delete. Clear permission/not-found errors. |
 | **Metrics** | Live CPU / memory / load average / uptime, a CPU+memory chart, and per-mount disk usage bars. |
 | **Processes** | List and kill processes, start/stop/restart systemd services, view/add/delete UFW firewall rules (with safety warnings). |
@@ -116,7 +116,7 @@ htpasswd -bnBC 10 "" 'your-password' | tr -d ':\n' | sed 's/$2y/$2a/'
 
 - **Add a VPS:** click **+ VPS** in the sidebar, enter host/port/user and choose password or SSH key auth. Credentials are encrypted before they touch disk.
 - **Terminal:** open a server → multiple tabs, each a live SSH session. Leave and return — it reattaches cleanly.
-- **Mobile:** the key bar appears automatically on touch devices. Tap **⌨️** to summon the OS keyboard for typing; tap it again to dismiss. Use **A−/A+** if a full-screen app doesn't fit.
+- **Mobile:** the key bar appears automatically on touch devices. Tap **⌨️** to open Sloop's **built-in keyboard** (the native OS keyboard is never used). Use **A−/A+** if a full-screen app doesn't fit.
 - **Files:** drag files onto the table to upload; use the row actions to download/rename/delete.
 - **Firewall:** editing UFW rules can lock you out — Sloop warns you, but **always keep port 22 open**.
 
@@ -220,9 +220,15 @@ Full-screen apps use the *alternate screen* which can't scroll — the view must
 </details>
 
 <details>
-<summary><b>The phone keyboard keeps popping up and covers the screen</b></summary>
+<summary><b>The phone keyboard pops up / I can't type on mobile</b></summary>
 
-By design, tapping the terminal on a touch device does **not** open the OS keyboard. Use the **⌨️** button in the key bar to toggle it when you need to type text; toggle it off to reclaim the screen. Special keys (Ctrl, arrows, `^C`, …) are always available in the bar.
+Sloop ships its **own** on-screen keyboard, so the native OS keyboard is intentionally never used (tapping the terminal won't open it). Tap the **⌨️** button in the key bar to open the built-in keyboard, with `123`/`#+=` for digits and symbols. Special keys (Ctrl, arrows, `^C`, …) live in the key bar.
+</details>
+
+<details>
+<summary><b>The page scrolls or reloads when I swipe the terminal on mobile</b></summary>
+
+This was fixed: the viewport is now locked (no pull-to-refresh) and scrolling is contained to the terminal's own scrollback. If you still see it, you're on an old build — `docker compose up -d --build`.
 </details>
 
 <details>
