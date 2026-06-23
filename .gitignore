@@ -1,0 +1,16 @@
+node_modules/
+.next/
+dist/
+*.log
+.env
+data/
+*.db
+.DS_Store
+
+# Local-only / not part of the published project
+.vscode/
+SHOWCASE.txt
+scripts/
+frontend/scripts/
+frontend/AGENTS.md
+frontend/CLAUDE.md

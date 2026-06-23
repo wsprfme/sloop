@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------ */
+/* Design tokens                                                       */
+/* ------------------------------------------------------------------ */
+@theme {
+  /* Surfaces — from deepest background to raised elements */
+  --color-canvas: #09090b; /* app background */
+  --color-surface: #121214; /* cards / panels */
+  --color-surface-2: #18181b; /* raised / hover */
+  --color-surface-3: #232327; /* inputs / controls */
+  --color-line: #27272a; /* borders */
+  --color-line-strong: #3f3f46;
+
+  /* Text */
+  --color-text: #fafafa;
+  --color-text-muted: #a1a1aa;
+  --color-text-subtle: #71717a;
+
+  /* Brand */
+  --color-brand: #10b981;
+  --color-brand-strong: #059669;
+}
+
+:root {
+  --background: var(--color-canvas);
+  --foreground: var(--color-text);
+}
+
+* {
+  border-color: var(--color-line);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Refined, low-profile scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-line-strong);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #52525b;
+  background-clip: content-box;
+}
+
+/* ------------------------------------------------------------------ */
+/* Component classes                                                   */
+/* ------------------------------------------------------------------ */
+@layer components {
+  .input {
+    @apply w-full rounded-lg border border-zinc-700/80 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-medium text-zinc-400;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 disabled:cursor-not-allowed disabled:opacity-50 bg-emerald-600 text-white shadow-sm hover:bg-emerald-500;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 disabled:cursor-not-allowed disabled:opacity-50 border border-zinc-700 bg-transparent text-zinc-300 hover:bg-zinc-800 hover:text-white;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 disabled:cursor-not-allowed disabled:opacity-50 bg-red-600/90 text-white hover:bg-red-500;
+  }
+
+  .btn-sm {
+    @apply px-2.5 py-1 text-xs;
+  }
+
+  .card {
+    @apply rounded-xl border border-zinc-800 bg-[var(--color-surface)] shadow-sm;
+  }
+
+  .surface {
+    @apply border border-zinc-800 bg-[var(--color-surface)];
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium;
+  }
+
+  .table-wrap {
+    @apply w-full overflow-x-auto rounded-xl border border-zinc-800;
+  }
+
+  .data-table {
+    @apply w-full min-w-[36rem] border-collapse text-left text-sm;
+  }
+  .data-table thead {
+    @apply bg-zinc-900/70 text-xs uppercase tracking-wide text-zinc-500;
+  }
+  .data-table th {
+    @apply px-4 py-2.5 font-medium;
+  }
+  .data-table td {
+    @apply px-4 py-2.5 align-middle;
+  }
+  .data-table tbody tr {
+    @apply border-t border-zinc-800/80 transition-colors hover:bg-zinc-900/50;
+  }
+
+  .link-action {
+    @apply text-xs font-medium transition-colors;
+  }
+}
+
+/* Status dot */
+.status-dot {
+  @apply inline-block h-2 w-2 shrink-0 rounded-full;
+}
+.status-dot--online {
+  @apply bg-emerald-500;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+}
+.status-dot--offline {
+  @apply bg-red-500;
+}
+.status-dot--unknown {
+  @apply bg-zinc-600;
+}
