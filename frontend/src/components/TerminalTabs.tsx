@@ -110,7 +110,9 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
             disposeTerminal(s.id);
             continue;
           }
-          byId.set(s.id, s);
+          // Pick up label changes (renames) from other devices.
+          const remoteLabel = remoteById.get(s.id);
+          byId.set(s.id, remoteLabel ? { ...s, label: remoteLabel } : s);
         }
 
         for (const r of remote) {
@@ -380,6 +382,20 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
     setActiveId(s.id);
   }
 
+  async function handleRenameTab(id: string) {
+    const current = sessions.find((s) => s.id === id);
+    const name = prompt("Nama tab baru:", current?.label ?? "");
+    if (!name || name === current?.label) return;
+    const next = sessions.map((s) => (s.id === id ? { ...s, label: name } : s));
+    setSessions(next);
+    saveSessions(next);
+    try {
+      await api.renameTerminal(serverId, id, name); // syncs to other devices
+    } catch {
+      // best effort; the registry push will reconcile
+    }
+  }
+
   async function handleCloseTab(id: string) {
     disposeTerminal(id);
     serverKnownRef.current.delete(id);
@@ -403,6 +419,8 @@ export function TerminalTabs({ serverId, serverLabel }: TerminalTabsProps) {
           <button
             key={s.id}
             onClick={() => setActiveId(s.id)}
+            onDoubleClick={() => handleRenameTab(s.id)}
+            title="Klik dua kali untuk ganti nama"
             className={cn(
               "group flex items-center gap-2 whitespace-nowrap rounded-t-md border-b-2 px-3 py-2 text-sm transition-colors",
               activeId === s.id

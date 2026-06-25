@@ -54,7 +54,11 @@ func NewRouter(s *Server, sessions *terminal.SessionManager) http.Handler {
 			r.Get("/servers/{id}", s.handleGetServer)
 			r.Put("/servers/{id}", s.handleUpdateServer)
 			r.Delete("/servers/{id}", s.handleDeleteServer)
+			r.Post("/servers/{id}/duplicate", s.handleDuplicateServer)
 			r.Post("/servers/{id}/test", s.handleTestServer)
+			r.Get("/credentials", s.handleListCredentials)
+			r.Post("/credentials", s.handleCreateCredential)
+			r.Delete("/credentials/{id}", s.handleDeleteCredential)
 			r.Get("/servers/{id}/metrics", s.handleMetrics)
 			r.Get("/servers/{id}/files", s.handleListFiles)
 			r.Get("/servers/{id}/files/download", s.handleDownloadFile)
@@ -81,6 +85,17 @@ func NewRouter(s *Server, sessions *terminal.SessionManager) http.Handler {
 			r.Delete("/servers/{id}/terminals/{sessionId}", func(w http.ResponseWriter, r *http.Request) {
 				sessions.Close(chi.URLParam(r, "sessionId"))
 				jsonOK(w, map[string]string{"status": "closed"})
+			})
+			r.Patch("/servers/{id}/terminals/{sessionId}", func(w http.ResponseWriter, r *http.Request) {
+				var body struct {
+					Label string `json:"label"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					jsonErr(w, http.StatusBadRequest, "invalid request")
+					return
+				}
+				sessions.Rename(chi.URLParam(r, "sessionId"), body.Label)
+				jsonOK(w, map[string]string{"status": "renamed"})
 			})
 
 			r.Get("/audit", s.handleAuditLogs)

@@ -3,6 +3,7 @@ const API_BASE = "/api/v1";
 export interface Server {
   id: string;
   label: string;
+  group?: string;
   host: string;
   port: number;
   username: string;
@@ -11,6 +12,13 @@ export interface Server {
   status: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface Credential {
+  id: string;
+  name: string;
+  authType: "key" | "password";
+  createdAt: string;
 }
 
 export interface Metrics {
@@ -86,6 +94,13 @@ export const api = {
     request<Server>(`/servers/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteServer: (id: string) =>
     request<{ status: string }>(`/servers/${id}`, { method: "DELETE" }),
+  duplicateServer: (id: string) =>
+    request<Server>(`/servers/${id}/duplicate`, { method: "POST" }),
+  listCredentials: () => request<Credential[]>("/credentials"),
+  createCredential: (data: { name: string; authType: string; value: string }) =>
+    request<Credential>("/credentials", { method: "POST", body: JSON.stringify(data) }),
+  deleteCredential: (id: string) =>
+    request<{ status: string }>(`/credentials/${id}`, { method: "DELETE" }),
   testServer: (id: string) =>
     request<{ status: string }>(`/servers/${id}/test`, { method: "POST" }),
   getMetrics: (id: string) => request<Metrics>(`/servers/${id}/metrics`),
@@ -116,6 +131,11 @@ export const api = {
     request<{ id: string; label: string }[]>(`/servers/${id}/terminals`),
   closeTerminal: (id: string, sessionId: string) =>
     request<{ status: string }>(`/servers/${id}/terminals/${sessionId}`, { method: "DELETE" }),
+  renameTerminal: (id: string, sessionId: string, label: string) =>
+    request<{ status: string }>(`/servers/${id}/terminals/${sessionId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ label }),
+    }),
   addFirewallRule: (id: string, port: number, proto: string, action: string) =>
     request<{ status: string }>(`/servers/${id}/firewall/rules`, {
       method: "POST",

@@ -14,11 +14,47 @@ import (
 
 type serverRequest struct {
 	Label    string `json:"label"`
+	Group    string `json:"group"`
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
 	Username string `json:"username"`
 	AuthType string `json:"authType"`
 	Credential string `json:"credential"`
+	// CredentialID selects a saved credential instead of typing one.
+	CredentialID string `json:"credentialId"`
+	// SaveAs, when set with a typed credential, also stores it for reuse.
+	SaveAs string `json:"saveAs"`
+}
+
+// resolveCredential turns the request's credential choice into an encrypted
+// value + auth type. A saved credential (CredentialID) wins; otherwise the
+// typed credential is encrypted, and optionally saved for reuse.
+// ponytail: a server copies the credential value at save time; rotating a saved
+// credential later does not retro-update servers (re-select to update).
+func (s *Server) resolveCredential(req *serverRequest) (enc, authType string, err error) {
+	if req.CredentialID != "" {
+		cred, err := s.Store.GetCredential(req.CredentialID)
+		if err != nil {
+			return "", "", err
+		}
+		return cred.EncryptedValue, cred.AuthType, nil
+	}
+	if req.Credential == "" {
+		return "", req.AuthType, nil
+	}
+	enc, err = s.Encryptor.Encrypt(req.Credential)
+	if err != nil {
+		return "", "", err
+	}
+	if req.SaveAs != "" {
+		_ = s.Store.CreateCredential(&store.Credential{
+			ID:             uuid.New().String(),
+			Name:           req.SaveAs,
+			AuthType:       req.AuthType,
+			EncryptedValue: enc,
+		})
+	}
+	return enc, req.AuthType, nil
 }
 
 type serverResponse struct {
@@ -63,22 +99,27 @@ func (s *Server) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 	if req.Port == 0 {
 		req.Port = 22
 	}
-	if req.AuthType != "key" && req.AuthType != "password" {
+	if req.CredentialID == "" && req.AuthType != "key" && req.AuthType != "password" {
 		jsonErr(w, http.StatusBadRequest, "invalid auth type")
 		return
 	}
-	enc, err := s.Encryptor.Encrypt(req.Credential)
+	enc, authType, err := s.resolveCredential(&req)
 	if err != nil {
-		jsonErr(w, http.StatusInternalServerError, "encrypt failed")
+		jsonErr(w, http.StatusBadRequest, "credential error: "+err.Error())
+		return
+	}
+	if enc == "" {
+		jsonErr(w, http.StatusBadRequest, "credential required")
 		return
 	}
 	srv := &store.Server{
 		ID:            uuid.New().String(),
 		Label:         req.Label,
+		Group:         req.Group,
 		Host:          req.Host,
 		Port:          req.Port,
 		Username:      req.Username,
-		AuthType:      req.AuthType,
+		AuthType:      authType,
 		EncryptedCred: enc,
 		Status:        "unknown",
 	}
@@ -107,6 +148,7 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 	if req.Label != "" {
 		srv.Label = req.Label
 	}
+	srv.Group = req.Group
 	if req.Host != "" {
 		srv.Host = req.Host
 	}
@@ -119,13 +161,29 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 	if req.AuthType != "" {
 		srv.AuthType = req.AuthType
 	}
-	if req.Credential != "" {
+	if req.CredentialID != "" {
+		cred, err := s.Store.GetCredential(req.CredentialID)
+		if err != nil {
+			jsonErr(w, http.StatusBadRequest, "credential error: "+err.Error())
+			return
+		}
+		srv.EncryptedCred = cred.EncryptedValue
+		srv.AuthType = cred.AuthType
+	} else if req.Credential != "" {
 		enc, err := s.Encryptor.Encrypt(req.Credential)
 		if err != nil {
 			jsonErr(w, http.StatusInternalServerError, "encrypt failed")
 			return
 		}
 		srv.EncryptedCred = enc
+		if req.SaveAs != "" {
+			_ = s.Store.CreateCredential(&store.Credential{
+				ID:             uuid.New().String(),
+				Name:           req.SaveAs,
+				AuthType:       srv.AuthType,
+				EncryptedValue: enc,
+			})
+		}
 	}
 	if err := s.Store.UpdateServer(srv); err != nil {
 		jsonErr(w, http.StatusInternalServerError, "update failed")
@@ -134,6 +192,36 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 	s.Store.AddAuditLog("server_update", srv.Label)
 	srv.EncryptedCred = ""
 	jsonOK(w, srv)
+}
+
+// handleDuplicateServer clones a server (new id, " (copy)" label) keeping the
+// credential, so fleets that share a key/user only need the host changed.
+func (s *Server) handleDuplicateServer(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	src, err := s.Store.GetServer(id)
+	if err != nil {
+		jsonErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	dup := &store.Server{
+		ID:            uuid.New().String(),
+		Label:         src.Label + " (copy)",
+		Group:         src.Group,
+		Host:          src.Host,
+		Port:          src.Port,
+		Username:      src.Username,
+		AuthType:      src.AuthType,
+		EncryptedCred: src.EncryptedCred,
+		Status:        "unknown",
+	}
+	if err := s.Store.CreateServer(dup); err != nil {
+		jsonErr(w, http.StatusInternalServerError, "duplicate failed")
+		return
+	}
+	s.Store.AddAuditLog("server_duplicate", dup.Label)
+	dup.EncryptedCred = ""
+	w.WriteHeader(http.StatusCreated)
+	jsonOK(w, dup)
 }
 
 func (s *Server) handleDeleteServer(w http.ResponseWriter, r *http.Request) {

@@ -7,6 +7,7 @@ import { api, Server } from "@/lib/api";
 import { AppContext } from "@/lib/app-context";
 import { Sidebar } from "./Sidebar";
 import { ServerForm } from "./ServerForm";
+import { CredentialManager } from "./CredentialManager";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -17,6 +18,7 @@ export function AppShell({ children }: AppShellProps) {
   const [username, setUsername] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingServer, setEditingServer] = useState<Server | undefined>();
+  const [showCredentials, setShowCredentials] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const router = useRouter();
@@ -78,6 +80,15 @@ export function AppShell({ children }: AppShellProps) {
       }
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal menghapus");
+    }
+  }
+
+  async function handleDuplicateServer(server: Server) {
+    try {
+      await api.duplicateServer(server.id);
+      await refresh();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menduplikasi");
     }
   }
 
@@ -145,6 +156,8 @@ export function AppShell({ children }: AppShellProps) {
               onAddServer={openAddForm}
               onEditServer={openEditForm}
               onDeleteServer={handleDeleteServer}
+              onDuplicateServer={handleDuplicateServer}
+              onManageCredentials={() => setShowCredentials(true)}
               onNavigate={() => setSidebarOpen(false)}
               mobileHeader={
                 <button
@@ -171,6 +184,7 @@ export function AppShell({ children }: AppShellProps) {
             onSaved={refresh}
           />
         )}
+        {showCredentials && <CredentialManager onClose={() => setShowCredentials(false)} />}
       </div>
     </AppContext.Provider>
   );

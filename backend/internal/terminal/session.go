@@ -133,6 +133,27 @@ func (m *SessionManager) ListByServer(serverID string) []SessionInfo {
 	return out
 }
 
+// Rename changes a live session's label and notifies subscribers so the new
+// name shows up on every device.
+func (m *SessionManager) Rename(sessionID, label string) bool {
+	if label == "" {
+		return false
+	}
+	m.mu.Lock()
+	s, ok := m.sessions[sessionID]
+	if ok {
+		s.mu.Lock()
+		s.label = label
+		serverID := s.serverID
+		s.mu.Unlock()
+		m.mu.Unlock()
+		m.notify(serverID)
+		return true
+	}
+	m.mu.Unlock()
+	return false
+}
+
 // Close terminates a session and removes it from the registry, so it
 // disappears on every device.
 func (m *SessionManager) Close(sessionID string) bool {
